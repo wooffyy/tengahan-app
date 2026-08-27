@@ -108,6 +108,8 @@ export default function Home() {
         setCategory={setCategory}
         anyInput={anyInput}
         setAnyInput={setAnyInput}
+        places={places}
+        center={center}
       />
       <main className="flex-1 relative h-[50vh] md:h-full w-full">
         <Map friends={friends}/>
