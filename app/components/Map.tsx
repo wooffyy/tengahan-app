@@ -15,6 +15,9 @@ interface MapProps {
 }
 
 export default function Map({ friends }: MapProps) {
+    const apiKey = process.env.NEXT_PUBLIC_CARTO_API_KEY;
+    const cartoUrl = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=" + apiKey;
+
     const defaultPosition: [number, number] = [-6.223958802543582, 106.70812596254999]; // set di cbd ciledug as default 
     return (
         <div className="w-full h-full overflow-hidden">
@@ -25,7 +28,7 @@ export default function Map({ friends }: MapProps) {
                 className="w-full h-full">
                     <TileLayer
                         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
-                        url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+                        url={cartoUrl}
                         subdomains="abcd"
                         maxZoom={20}
                     />
