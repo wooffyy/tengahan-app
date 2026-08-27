@@ -37,6 +37,8 @@ const getCategorizedPlaces = async (category: string, lat: number, lng: number):
       lat,
       lng,
       category: props.categories?.find((c: string) => c.startsWith("catering.")) || props.categories?.[0] || "Unknown",
+      area: props.village || props.suburb || props.district || props.city || props.street || "",
+      address: props.formatted || "",
     };
   });
 };
@@ -66,6 +68,8 @@ const getAutocompletePlaces = async (anyInput: string, lat: number, lng: number)
           lat,
           lng,
           category: props.category || "Unknown",
+          area: props.village || props.suburb || props.district || props.city || props.street || "",
+          address: props.formatted || "",
         };
       });
     }

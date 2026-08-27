@@ -1,7 +1,7 @@
 import {  NextRequest, NextResponse } from "next/server";
 
 export async function GET(request: NextRequest) {
-  const queryString = request.nextUrl.search.slice(1); // strip leading "?"
+  const queryString = request.nextUrl.search.slice(1);
 
   const apiKey = process.env.GEOAPIFY_API_KEY;
   if (!apiKey) {

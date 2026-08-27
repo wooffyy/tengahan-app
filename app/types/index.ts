@@ -12,4 +12,6 @@ export interface Place {
   lat: number;
   lng: number;
   category: string;
+  area?: string;
+  address?: string;
 }
