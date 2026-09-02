@@ -27,8 +27,10 @@ export default function Home() {
   const [anyInput, setAnyInput] = useState<string>("");
   const [hasSearched, setHasSearched] = useState<boolean>(false);
   const [regionName, setRegionName] = useState<string>("");
-
-  const center = calculateCentroid(friends) || [0, 0];
+  
+  const rawCenter = calculateCentroid(friends);
+  const center = rawCenter || [0, 0];
+  const mapCentroid = rawCenter ? { lat: rawCenter[0], lng: rawCenter[1] } : null;
   console.log(center);
 
   const handleGetMyLocation = () => {
@@ -112,7 +114,7 @@ export default function Home() {
         center={center}
       />
       <main className="flex-1 relative h-[50vh] md:h-full w-full">
-        <Map friends={friends}/>
+        <Map friends={friends} centroid={mapCentroid} pois={places}/>
       </main>
     </div>
   );
