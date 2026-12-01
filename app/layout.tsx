@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Plus_Jakarta_Sans} from "next/font/google";
+import "leaflet/dist/leaflet.css";
 import "./globals.css";
 import { cn } from "@/lib/utils";
 
@@ -17,7 +18,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="id" className="dark">
-      <body className={`${plusJakartaSans.className} antialiased bg-slate-50 text-slate-900`}>
+      <body className={`${plusJakartaSans.className} antialiased bg-background text-foreground`}>
         {children}
       </body>
     </html>

@@ -1,9 +1,8 @@
 "use client";
-import { MapContainer, TileLayer, Marker, Popup, Circle } from "react-leaflet";
+import { MapContainer, TileLayer, Marker, Popup, Circle, useMap } from "react-leaflet";
+import { useMemo, useEffect } from "react";
 import { Friend } from "../types/index";
 import L from "leaflet";
-import { useMemo } from "react";
-
 
 interface POI {
     id: string | number;
@@ -51,6 +50,18 @@ const centroidIcon = L.divIcon({
     popupAnchor: [0, -45],
 });
 
+function RecenterMap({ centroid }: { centroid: { lat: number; lng: number } | null }) {
+  const map = useMap();
+
+  useEffect(() => {
+    if (centroid) {
+      map.flyTo([centroid.lat, centroid.lng], 15, { duration: 0.8 });
+    }
+  }, [centroid?.lat, centroid?.lng, map]);
+
+  return null;
+}
+
 export default function Map({ friends, centroid, pois }: MapProps) {
     const apiKey = process.env.NEXT_PUBLIC_CARTO_API_KEY;
     const cartoUrl = "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png?key=" + apiKey;
@@ -73,6 +84,7 @@ export default function Map({ friends, centroid, pois }: MapProps) {
                 zoom={14}
                 scrollWheelZoom={true}
                 className="w-full h-full">
+                    <RecenterMap centroid={centroid}/>
                     <TileLayer
                         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
                         url={cartoUrl}
