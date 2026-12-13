@@ -30,16 +30,19 @@ export default function RoomClient({ roomId, initialFriends, initialCategory, in
   const [friends, setFriends] = useState<Friend[]>(initialFriends);
   const [currentMemberId, setCurrentMemberId] = useState<string | null>(null)
   const [inputName, setInputName] = useState<string>("");
-  const [places, setPlaces] = useState<Place[]>([]);
+  const [places, setPlaces] = useState<Place[]>(initialPlaces);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isSubmittingMember, setIsSubmittingMember] = useState<boolean>(false);
-  const [category, setCategory] = useState<string[]>(["Meal"]);
-  const [anyInput, setAnyInput] = useState<string>("");
+  const [category, setCategory] = useState<string[]>([initialCategory]);
+  const [anyInput, setAnyInput] = useState<string>(initialAnyInput);
+  const [hasSearched, setHasSearched] = useState<boolean>(initialPlaces.length > 0);
   const [regionName, setRegionName] = useState<string>("");
   
-  const hasJoined = Boolean(
-    currentMemberId && friends.some((f) => f.id === currentMemberId)
-  )
+  const currentMember = currentMemberId
+    ? friends.find((f) => f.id === currentMemberId)
+    : undefined;
+  const hasJoined = Boolean(currentMember);
+  const isAdmin = Boolean(currentMember?.isAdmin);
 
   const rawCenter = calculateCentroid(friends);
   const center: [number, number] = rawCenter || [0, 0];
@@ -50,6 +53,19 @@ export default function RoomClient({ roomId, initialFriends, initialCategory, in
     const saveId = localStorage.getItem(`tengahan_member_${roomId}`)
     if (saveId) { setCurrentMemberId(saveId) }
   }, [roomId])
+
+  useEffect(() => {
+    if (places.length === 0 || !rawCenter) return;
+    let cancelled = false;
+
+    getRegionName(rawCenter[0], rawCenter[1]).then((areaName) => {
+      if (!cancelled) setRegionName(areaName);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [places.length, rawCenter?.[0], rawCenter?.[1]]);
 
   useEffect(() => {
     const channel = supabase
@@ -96,6 +112,7 @@ export default function RoomClient({ roomId, initialFriends, initialCategory, in
           }
           if (Array.isArray(updated.places)) {
             setPlaces(updated.places);
+            setHasSearched(true)
           }
         }
       )
@@ -162,6 +179,7 @@ export default function RoomClient({ roomId, initialFriends, initialCategory, in
       const areaName = await getRegionName(center[0], center[1]);
       setRegionName(areaName);
       setPlaces(nearbyPlaces);
+      setHasSearched(true)
 
       await supabase
         .from("rooms")
@@ -179,6 +197,7 @@ export default function RoomClient({ roomId, initialFriends, initialCategory, in
     <div data-room-id={roomId} className="flex flex-col md:flex-row min-h-screen md:h-screen w-screen md:overflow-hidden">
       <Sidebar
         hasJoined={hasJoined}
+        isAdmin={isAdmin}
         currentMemberId={currentMemberId}
         isSubmittingMember={isSubmittingMember}
         onRegisterMember={handleRegisterMember}
@@ -191,6 +210,7 @@ export default function RoomClient({ roomId, initialFriends, initialCategory, in
         setAnyInput={setAnyInput}
         places={places}
         regionName={regionName}
+        hasSearched={hasSearched}
         center={center}
       />
       <main className="flex-none md:flex-1 relative isolate z-0 h-[38vh] md:h-full w-full order-first md:order-0">

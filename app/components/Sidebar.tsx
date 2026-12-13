@@ -14,6 +14,7 @@ import { getCategoryDisplay } from "../utils/poiCategories";
 
 interface SidebarProps {
   hasJoined: boolean;
+  isAdmin: boolean;
   currentMemberId: string | null;
   isSubmittingMember: boolean;
   onRegisterMember: (
@@ -31,11 +32,13 @@ interface SidebarProps {
   setAnyInput: (val: string) => void;
   places: Place[];
   regionName: string;
+  hasSearched: boolean;
   center: [number, number];
 }
 
 export default function Sidebar({
   hasJoined,
+  isAdmin,
   currentMemberId,
   isSubmittingMember,
   onRegisterMember,
@@ -48,6 +51,7 @@ export default function Sidebar({
   setAnyInput,
   places,
   regionName,
+  hasSearched,
   center,
 }: SidebarProps) {
   const [inputName, setInputName] = useState("");
@@ -194,7 +198,8 @@ export default function Sidebar({
       </div>
 
       <div className="flex-1 md:overflow-y-auto p-4 md:p-6 space-y-5 md:space-y-6 no-scrollbar">
-        <form onSubmit={handleSubmitMember} className="space-y-3">
+        {(!hasJoined || isAdmin) && (
+          <form onSubmit={handleSubmitMember} className="space-y-3">
           <p className="text-sm font-semibold">
             {hasJoined ? "Tambah Teman Manual" : "Gabung ke Room"}
           </p>
@@ -286,7 +291,8 @@ export default function Sidebar({
               </>
             )}
           </Button>
-        </form>
+          </form>
+        )}
 
         <div className="space-y-2">
           <h2 className="text-sm font-semibold mb-3">
@@ -330,6 +336,13 @@ export default function Sidebar({
             </p>
           )}
 
+          {hasSearched && !isLoading && places.length === 0 && (
+            <div className="rounded-lg border border-border bg-card/50 p-3.5 text-center text-xs text-muted-foreground space-y-1">
+              <p className="font-medium text-foreground/90">Belum ada tempat yang ditemukan</p>
+              <p>Coba pilih kategori lain atau cari langsung lewat Google Maps di bawah.</p>
+            </div>
+          )}
+
           {places.map((place) => (
             <POICard
               key={place.id}
@@ -337,6 +350,8 @@ export default function Sidebar({
               category={place.category}
               area={place.area || ""}
               address={place.address}
+              lat={place.lat}
+              lng={place.lng}
             />
           ))}
 
@@ -346,7 +361,7 @@ export default function Sidebar({
             target="_blank"
             rel="noopener noreferrer"
           >
-            Cari tempat lain di Google Maps
+            {places.length > 0 ? "Cari tempat lain di Google Maps" : "Cari langsung di Google Maps"}
           </a>
         </div>
       </div>
