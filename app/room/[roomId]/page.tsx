@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import RoomClient from "./RoomClient";
-import { Friend } from "../../types"
+import { Friend, Place } from "../../types"
 
 interface RoomPageProps {
     params: Promise<{ roomId: String}>
@@ -12,7 +12,7 @@ export default async function RoomPage({ params }: RoomPageProps) {
 
     const { data: room, error: roomError } = await supabase
         .from("rooms")
-        .select("id")
+        .select("id, category, any_input, places")
         .eq("id", roomId)
         .single();
 
@@ -34,5 +34,13 @@ export default async function RoomPage({ params }: RoomPageProps) {
         isAdmin: m.is_admin
     }))
 
-    return <RoomClient roomId={room.id} initialFriends={initialFriends} />
+    const initialPlaces: Place[] = Array.isArray(room.places) ? room.places : []
+
+    return <RoomClient 
+        roomId={room.id} 
+        initialFriends={initialFriends} 
+        initialCategory={room.category || "Meal"}
+        initialAnyInput={room.any_input || ""}
+        initialPlaces={initialPlaces}
+    />
 }

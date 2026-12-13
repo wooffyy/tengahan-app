@@ -1,23 +1,28 @@
 "use client";
-import { Friend } from "../types/index";
-import { searchAddress, LocResult } from "../utils/geocoding";
+
 import { useState, useRef } from "react";
+import { Friend, Place } from "../types/index";
+import { searchAddress, LocResult } from "../utils/geocoding";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
 import { Spinner } from "@/components/ui/spinner";
-import { Share2, Plus, MapPin } from "lucide-react";
+import { Share2, Plus, MapPin, Check, UserCheck } from "lucide-react";
 import { POIToggle } from "./POIToggle";
 import { POICard } from "./POICard";
-import { Place } from "../types/index";
 import { getCategoryDisplay } from "../utils/poiCategories";
 
 interface SidebarProps {
-  inputName: string;
-  setInputName: (name: string) => void;
-  onGetLocation: () => void;
+  hasJoined: boolean;
+  currentMemberId: string | null;
+  isSubmittingMember: boolean;
+  onRegisterMember: (
+    name: string,
+    lat: number,
+    lng: number,
+    claimAsSelf: boolean
+  ) => Promise<boolean>;
   onSearch: () => void;
-  onAddFriend: (displayName: string, lat: number, lng: number) => void;
   isLoading: boolean;
   friends: Friend[];
   category: string[];
@@ -25,15 +30,16 @@ interface SidebarProps {
   anyInput: string;
   setAnyInput: (val: string) => void;
   places: Place[];
-  center: [number, number]
+  regionName: string;
+  center: [number, number];
 }
 
 export default function Sidebar({
-  inputName,
-  setInputName,
-  onGetLocation,
+  hasJoined,
+  currentMemberId,
+  isSubmittingMember,
+  onRegisterMember,
   onSearch,
-  onAddFriend,
   isLoading,
   friends,
   category,
@@ -41,32 +47,69 @@ export default function Sidebar({
   anyInput,
   setAnyInput,
   places,
-  center
+  regionName,
+  center,
 }: SidebarProps) {
-
+  const [inputName, setInputName] = useState("");
   const [addressInput, setAddressInput] = useState("");
   const [searchResults, setSearchResults] = useState<LocResult[]>([]);
   const [selectedLoc, setSelectedLoc] = useState<LocResult | null>(null);
+  const [isLocating, setIsLocating] = useState(false);
+  const [isSearchingLoc, setIsSearchingLoc] = useState(false);
+  const [copied, setCopied] = useState(false);
+
   const debounceRef = useRef<NodeJS.Timeout | null>(null);
   const requestIdRef = useRef(0);
 
-  const searchTerm = category[0] === "Any" ? anyInput || "tempat" : getCategoryDisplay(category[0]).label;
+  const searchTerm =
+    category[0] === "Any"
+      ? anyInput || "tempat"
+      : getCategoryDisplay(category[0]).label;
   const gmapsUrl = `https://www.google.com/maps/search/${encodeURIComponent(searchTerm)}/@${center[0]},${center[1]},14z`;
 
-  const handleAddressChange = async (val: string) => {
+  const handleUseLocation = () => {
+    if (!navigator.geolocation) {
+      alert("Browser kamu tidak mendukung fitur lokasi.");
+      return;
+    }
+
+    setIsLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        if (debounceRef.current) clearTimeout(debounceRef.current);
+        const label = "Lokasi saat ini";
+        setSelectedLoc({
+          displayName: label,
+          lat: pos.coords.latitude,
+          lng: pos.coords.longitude,
+        });
+        setAddressInput(label);
+        setSearchResults([]);
+        setIsSearchingLoc(false);
+        setIsLocating(false);
+      },
+      (error) => {
+        alert("Gagal mengambil lokasi: " + error.message);
+        setIsLocating(false);
+      }
+    );
+  };
+
+  const handleAddressChange = (val: string) => {
     setAddressInput(val);
     setSelectedLoc(null);
 
     if (debounceRef.current) clearTimeout(debounceRef.current);
 
-    if (val.length < 3) {
+    if (val.trim().length < 3) {
       setSearchResults([]);
+      setIsSearchingLoc(false);
       return;
     }
 
+    setIsSearchingLoc(true);
     debounceRef.current = setTimeout(async () => {
       const thisRequestId = ++requestIdRef.current;
-
       try {
         const results = await searchAddress(val);
         if (thisRequestId === requestIdRef.current) {
@@ -76,8 +119,12 @@ export default function Sidebar({
         if (thisRequestId === requestIdRef.current) {
           setSearchResults([]);
         }
+      } finally {
+        if (thisRequestId === requestIdRef.current) {
+          setIsSearchingLoc(false);
+        }
       }
-    }, 400);
+    }, 350);
   };
 
   const handleSelectLoc = (loc: LocResult) => {
@@ -86,69 +133,165 @@ export default function Sidebar({
     setSearchResults([]);
   };
 
-  const handleAddClick = () => {
-    if (!inputName) return alert("Isi nama temanmu dulu!");
-    if (!selectedLoc) return alert("Pilih alamat dari daftar rekomendasi!");
+  const handleSubmitMember = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!inputName.trim()) {
+      return alert(hasJoined ? "Isi nama temanmu dulu!" : "Isi namamu dulu!");
+    }
+    if (!selectedLoc) {
+      return alert("Pilih alamat dari daftar atau klik Pakai lokasiku!");
+    }
 
-    onAddFriend(inputName, selectedLoc.lat, selectedLoc.lng);
-    setInputName("");
-    setAddressInput("");
-    setSelectedLoc(null);
+    const success = await onRegisterMember(
+      inputName.trim(),
+      selectedLoc.lat,
+      selectedLoc.lng,
+      !hasJoined
+    );
+
+    if (success) {
+      setInputName("");
+      setAddressInput("");
+      setSelectedLoc(null);
+    }
   };
-  
-  // Function dummy buat share 
-  const handleShare = () => {
-    navigator.clipboard.writeText(window.location.href);
-    alert("Link berhasil disalin!");
+
+  const handleShare = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      alert("Gagal menyalin link room.");
+    }
   };
 
   return (
-    <aside className="w-full md:w-96 bg-background text-foreground flex flex-col h-full border-r border-border">
-      <div className="p-6 pb-4 shrink-0 shadow-2xl">
-        <h1 className="text-2xl font-bold tracking-tight">tengahan</h1>
+    <aside className="w-full md:w-96 bg-background md:bg-background text-foreground flex flex-col h-auto md:h-full relative z-10 -mt-5 rounded-t-3xl md:mt-0 md:rounded-none border-t md:border-t-0 md:border-r border-border">
+      <div className="p-4 pt-5 pb-3 md:p-6 md:pb-4 shrink-0 flex items-center justify-between gap-3 border-b border-border/60">
+        <div className="min-w-0">
+          <h1 className="text-xl md:text-2xl font-bold tracking-tight">
+            tengahan
+          </h1>
+          <p className="text-[11px] md:text-xs text-muted-foreground mt-0.5">
+            {hasJoined
+              ? "Bagikan link agar temanmu ikut isi lokasi"
+              : "Daftarkan lokasimu untuk menghitung titik tengah"}
+          </p>
+        </div>
+
+        <Button variant="outline" size="sm" onClick={handleShare}>
+          {copied ? (
+            <>
+              <Check className="mr-1.5 h-3.5 w-3.5 text-emerald-400" /> Tersalin
+            </>
+          ) : (
+            <>
+              <Share2 className="mr-1.5 h-3.5 w-3.5" /> Bagikan
+            </>
+          )}
+        </Button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-6 space-y-6 no-scrollbar">
-        <div className="space-y-3">
-          <Input className="py-4" placeholder="Nama temanmu" value={inputName} onChange={(e) => setInputName(e.target.value)} />
+      <div className="flex-1 md:overflow-y-auto p-4 md:p-6 space-y-5 md:space-y-6 no-scrollbar">
+        <form onSubmit={handleSubmitMember} className="space-y-3">
+          <p className="text-sm font-semibold">
+            {hasJoined ? "Tambah Teman Manual" : "Gabung ke Room"}
+          </p>
+
+          <Input
+            className="py-4 text-sm"
+            placeholder={hasJoined ? "Nama temanmu" : "Namamu"}
+            autoComplete="off"
+            value={inputName}
+            onChange={(e) => setInputName(e.target.value)}
+            disabled={isSubmittingMember}
+          />
+
           <div className="relative">
             <Input
-              className="py-4"
-              placeholder="Alamat temanmu"
+              className="py-4 text-sm"
+              placeholder={hasJoined ? "Alamat temanmu" : "Lokasi berangkatmu"}
+              autoComplete="off"
+              spellCheck={false}
               value={addressInput}
               onChange={(e) => handleAddressChange(e.target.value)}
+              disabled={isSubmittingMember || isLocating}
             />
 
-            {searchResults.length > 0 && (
+            {(isSearchingLoc || searchResults.length > 0) && (
               <div className="absolute z-50 left-0 right-0 top-full mt-1 bg-popover border border-border rounded-md shadow-lg max-h-40 overflow-y-auto">
-                {searchResults.map((loc, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    onClick={() => handleSelectLoc(loc)}
-                    className="w-full text-left p-2 text-xs hover:bg-accent border-b border-border last:border-0 truncate block"
-                  >
-                    {loc.displayName}
-                  </button>
-                ))}
+                {isSearchingLoc ? (
+                  <div className="p-2.5 text-xs text-muted-foreground flex items-center gap-2">
+                    <Spinner /> Mencari...
+                  </div>
+                ) : (
+                  searchResults.map((loc, idx) => (
+                    <button
+                      key={idx}
+                      type="button"
+                      onClick={() => handleSelectLoc(loc)}
+                      className="w-full text-left p-2.5 text-xs hover:bg-accent border-b border-border last:border-0 truncate block"
+                    >
+                      {loc.displayName}
+                    </button>
+                  ))
+                )}
               </div>
             )}
           </div>
-          <div className="grid grid-cols-2 gap-2">
-            <Button className="py-4" variant="outline" size="sm" onClick={onGetLocation}>
-              <MapPin className="mr-1 h-4 w-4" /> Lokasiku
-            </Button>
-            <Button className="py-4" variant="outline" size="sm" onClick={handleShare}>
-              <Share2 className="mr-1 h-4 w-4" /> Bagikan
-            </Button>
-          </div>
-          <Button className="w-full py-4" size="sm" onClick={handleAddClick}>
-            <Plus className="mr-1 h-4 w-4" /> Tambah Teman
+
+          <Button
+            type="button"
+            variant="secondary"
+            className="w-full py-4"
+            size="sm"
+            onClick={handleUseLocation}
+            disabled={isLocating || isSubmittingMember}
+          >
+            {isLocating ? (
+              <span className="flex items-center gap-2">
+                <Spinner /> Mengambil lokasi...
+              </span>
+            ) : selectedLoc ? (
+              <span className="flex items-center gap-1.5">
+                <Check className="h-4 w-4 text-emerald-400" /> Lokasi terpilih
+              </span>
+            ) : (
+              <span className="flex items-center gap-1.5">
+                <MapPin className="h-4 w-4" /> Pakai lokasiku
+              </span>
+            )}
           </Button>
-        </div>
+
+          <Button
+            type="submit"
+            className="w-full py-4"
+            size="sm"
+            disabled={
+              isSubmittingMember || !inputName.trim() || !selectedLoc
+            }
+          >
+            {isSubmittingMember ? (
+              <span className="flex items-center gap-2">
+                <Spinner /> Menyimpan...
+              </span>
+            ) : hasJoined ? (
+              <>
+                <Plus className="mr-1 h-4 w-4" /> Tambah Teman
+              </>
+            ) : (
+              <>
+                <UserCheck className="mr-1.5 h-4 w-4" /> Gabung ke Room
+              </>
+            )}
+          </Button>
+        </form>
 
         <div className="space-y-2">
-          <h2 className="text-sm font-semibold mb-4">Kalian mau ke mana hari ini?</h2>
+          <h2 className="text-sm font-semibold mb-3">
+            Kalian mau ke mana hari ini?
+          </h2>
           <POIToggle
             category={category}
             setCategory={setCategory}
@@ -158,31 +301,70 @@ export default function Sidebar({
         </div>
 
         <div className="space-y-2">
-          <p className="text-sm font-semibold mb-2">Daftar Teman ({friends.length})</p>
+          <p className="text-sm font-semibold mb-2">
+            Daftar Teman ({friends.length})
+          </p>
           {friends.map((f) => (
-            <Card key={f.id} className="bg-card">
-              <CardContent className="px-3 py-0.5 flex justify-between items-center text-xs">
-                <span>{f.name}</span>
-                {f.isAdmin && <span className="text-[10px] bg-blue-500/20 text-primary px-2 py-0.5 rounded-full border border-blue-500/30">Admin</span>}
+            <Card key={f.id} className="bg-card py-2.5">
+              <CardContent className="px-3 py-0 flex justify-between items-center text-xs">
+                <span className="font-medium">
+                  {f.name}
+                  {f.id === currentMemberId && (
+                    <span className="text-muted-foreground ml-1.5">(Kamu)</span>
+                  )}
+                </span>
+                {f.isAdmin && (
+                  <span className="text-[10px] bg-blue-500/20 text-primary px-2 py-0.5 rounded-full border border-blue-500/30">
+                    Admin
+                  </span>
+                )}
               </CardContent>
             </Card>
           ))}
         </div>
 
         <div className="space-y-2">
+          {places.length > 0 && regionName && (
+            <p className="text-xs text-muted-foreground">
+              Rekomendasi di sekitar <span className="text-foreground font-medium">{regionName}</span>
+            </p>
+          )}
+
           {places.map((place) => (
-            <POICard key={place.id} name={place.name} category={place.category} area={place.area || ""} address={place.address} />
-          ),)}
-          
-          <a className="text-xs text-muted-foreground underline justify-self-center block" href={gmapsUrl} target="_blank" rel="noopener noprefferer">
+            <POICard
+              key={place.id}
+              name={place.name}
+              category={place.category}
+              area={place.area || ""}
+              address={place.address}
+            />
+          ))}
+
+          <a
+            className="text-xs text-muted-foreground underline text-center block pt-1"
+            href={gmapsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
             Cari tempat lain di Google Maps
           </a>
         </div>
       </div>
 
-      <div className="p-6 pt-4 shrink-0 border-t border-border">
-        <Button size="lg" className="w-full font-bold" onClick={onSearch} disabled={isLoading || friends.length === 0}>
-          {isLoading ? <h2 className="flex items-center gap-2"><Spinner />Mencari</h2> : "Cari Tengahan"}
+      <div className="sticky bottom-0 z-20 bg-background/95 backdrop-blur-sm p-4 md:static md:bg-background md:p-6 md:pt-4 shrink-0 border-t border-border">
+        <Button
+          size="lg"
+          className="w-full font-bold"
+          onClick={onSearch}
+          disabled={isLoading || friends.length === 0}
+        >
+          {isLoading ? (
+            <span className="flex items-center gap-2">
+              <Spinner /> Mencari...
+            </span>
+          ) : (
+            "Cari Tengahan"
+          )}
         </Button>
       </div>
     </aside>
